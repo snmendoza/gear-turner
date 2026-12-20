@@ -1,0 +1,8 @@
+# Board entries only: everything else comes from the Adafruit nRF52 package through "build.core=adafruit:nRF5".
+# Two of Adafruit's settings point into "the folder boards.txt is in", which here is this folder and not theirs;
+# they are redirected below (the second include path is added in boards.txt).
+name=Micro timer boards
+version=1.0.0
+
+tools.nrfutil.cmd.macosx={build.core.path}/../../tools/adafruit-nrfutil/macos/adafruit-nrfutil
+tools.nrfutil.cmd.windows={build.core.path}/../../tools/adafruit-nrfutil/win32/adafruit-nrfutil.exe

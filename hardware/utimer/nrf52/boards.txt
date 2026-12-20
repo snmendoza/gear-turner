@@ -1,0 +1,56 @@
+# Micro timer rev E / E8 (nRF52833-QDAA) for the Arduino IDE, on top of the Adafruit nRF52 package (adafruit:nrf52,
+# version 1.7.0 when this was written). Only the board entry and the pin file (variants/utimer_e) live here; the core,
+# the libraries, the compiler and the upload tool are Adafruit's. Needs the bootloader from firmware/platform/bootloader on the board.
+# Install: link this "utimer" folder into the sketchbook's hardware folder (see firmware/README.md).
+
+menu.softdevice=SoftDevice
+menu.debug=Debug
+menu.debug_output=Print Port
+
+utimer_e.name=Micro timer rev E (nRF52833)
+
+# USB numbers: pid.codes private-test pair for the bootloader (0x0001) and the running sketch (0x0002)
+utimer_e.vid.0=0x1209
+utimer_e.pid.0=0x0002
+utimer_e.vid.1=0x1209
+utimer_e.pid.1=0x0001
+
+# Upload: over USB through the bootloader (the IDE asks the running sketch to restart into it)
+utimer_e.upload.tool=nrfutil
+utimer_e.upload.protocol=nrfutil
+utimer_e.upload.use_1200bps_touch=true
+utimer_e.upload.wait_for_upload_port=true
+utimer_e.upload.maximum_size=286720
+utimer_e.upload.maximum_data_size=106496
+
+# Build
+utimer_e.build.mcu=cortex-m4
+utimer_e.build.f_cpu=64000000
+utimer_e.build.board=UTIMER_E
+utimer_e.build.core=adafruit:nRF5
+utimer_e.build.variant=utimer_e
+utimer_e.build.usb_manufacturer="uTimer"
+utimer_e.build.usb_product="uTimer rev E"
+utimer_e.build.extra_flags=-DNRF52833_XXAA {build.flags.usb} "-I{build.core.path}/../../libraries/Adafruit_TinyUSB_Arduino/src/arduino"
+utimer_e.build.ldscript=nrf52833_s140_v7.ld
+utimer_e.build.vid=0x1209
+utimer_e.build.pid=0x0002
+utimer_e.build.uf2_family=0x621E937A
+
+# Menu: SoftDevice
+utimer_e.menu.softdevice.s140v7=S140 7.3.0
+utimer_e.menu.softdevice.s140v7.build.sd_name=s140
+utimer_e.menu.softdevice.s140v7.build.sd_version=7.3.0
+utimer_e.menu.softdevice.s140v7.build.sd_fwid=0x0123
+
+# Menu: Debug Level
+utimer_e.menu.debug.l0=Level 0 (Release)
+utimer_e.menu.debug.l0.build.debug_flags=-DCFG_DEBUG=0
+utimer_e.menu.debug.l1=Level 1 (Error Message)
+utimer_e.menu.debug.l1.build.debug_flags=-DCFG_DEBUG=1
+utimer_e.menu.debug.l2=Level 2 (Full Debug)
+utimer_e.menu.debug.l2.build.debug_flags=-DCFG_DEBUG=2
+
+# Menu: Debug Port
+utimer_e.menu.debug_output.serial=Serial
+utimer_e.menu.debug_output.serial.build.logger_flags=-DCFG_LOGGER=0

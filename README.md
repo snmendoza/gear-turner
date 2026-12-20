@@ -64,7 +64,9 @@ With these settings one turn is nine nudges, one every 250 ms. To turn a little 
 
 ### 3. Load it
 
-1. Connect the timer with a USB-C cable that carries data (some cables only charge).
+1. Connect the timer with a USB-C cable that carries data (some cables only charge), then **press any button** to
+   wake it: a sleeping timer charges but does not show up on the computer. Hold **30** for a second if that started
+   the routine.
 2. **Tools > Board > Micro timer boards > Micro timer rev E (nRF52833)**.
 3. **Tools > Port**: the entry that appears when you plug the timer in.
 4. Press **Upload** (the arrow). If it fails right at the start, press it again.
@@ -102,7 +104,7 @@ These changes are forgotten when it switches off. Put the numbers you like into 
 | Nothing happens on a button press | Charge it for a few hours. |
 | Three quick red flashes | The battery is empty. Charge it. |
 | The motor twitches but does not turn | Raise `TURN_PWM`. |
-| The computer does not see it | Try another USB-C cable, then the steps under *Back to the original*. |
+| The computer does not see it | Press a button to wake it. Then try another USB-C cable, then the steps under *Back to the original*. |
 
 ## Phone alert (experimental)
 

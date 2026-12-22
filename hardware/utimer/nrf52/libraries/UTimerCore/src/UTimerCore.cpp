@@ -140,7 +140,7 @@ bool ledIsOn() { return ledLit; }
 // The window limit is exact: a list of the recent runs, and the sum of those that ended inside the window. A run that
 // straddles the window's start counts in full, so the limit errs on the safe side.
 static MotorPolicy policy;
-static bool policySet, motorOn, motorPwm;
+static bool policySet, motorOn, motorPwm, motorChop;
 static uint32_t motorStartMs, motorAllowMs, lastMotorEnd;
 static struct { uint32_t end; uint16_t ms; } runs[24];
 static uint8_t runHead;
@@ -159,10 +159,10 @@ uint16_t motorBudget() {
   return used >= policy.maxOnMs ? 0 : policy.maxOnMs - used;
 }
 static void motorPinLow() { digitalWrite(PIN_MOTOR, LOW); pinMode(PIN_MOTOR, OUTPUT); }
-uint16_t motorPwmHz = 10000;
+uint16_t motorPwmHz = 10000, motorTargetMv = 0;
 // The PWM unit counts to at most 32767. Fast: 1 MHz steps (10 kHz = 100 steps, 1 kHz = 1000). Slow: 125 kHz steps
 // (100 Hz = 1250 steps, 4 Hz = 31250). Each period starts with its on part, so a run starts with a burst.
-static void motorPwmOn(uint32_t dutyPercent) {
+static void motorPwmOn(uint32_t dutyPercent, uint32_t levelPermille = 1000) {
   uint32_t hz = constrain(motorPwmHz, 4, 10000);
   bool fast = hz >= 1000;
   uint32_t top = (fast ? 1000000UL : 125000UL) / hz;
@@ -170,10 +170,43 @@ static void motorPwmOn(uint32_t dutyPercent) {
   HwPWM0.setClockDiv(fast ? PWM_PRESCALER_PRESCALER_DIV_16 : PWM_PRESCALER_PRESCALER_DIV_128);
   HwPWM0.setMaxValue(top);
   HwPWM0.begin();
-  HwPWM0.writePin(PIN_MOTOR, top * min<uint32_t>(dutyPercent, 100) / 100);
+  HwPWM0.writePin(PIN_MOTOR, top * min<uint32_t>(dutyPercent, 100) / 100 * levelPermille / 1000);
   motorPwm = true;
 }
+// Slow bursts, each one switched at 10 kHz to levelPermille of the cell voltage. The PWM unit plays a list of compare
+// values from memory over and over, one for every 0.5 ms of a burst period: nothing else on the chip can disturb it.
+static uint16_t chopList[500];                // 4 Hz, the slowest: 250 ms
+static void motorChopOn(uint32_t dutyPercent, uint32_t levelPermille) {
+  constexpr uint16_t TOP = 1600;              // 16 MHz / 1600 = 10 kHz
+  uint32_t n = 2000 / constrain(motorPwmHz, 4, 200), on = constrain((n * dutyPercent + 50) / 100, 1UL, n);
+  for (uint32_t i = 0; i < n; i++) chopList[i] = (i < on ? TOP * levelPermille / 1000 : 0) | 0x8000;   // bit 15: high first
+  NRF_PWM_Type *p = NRF_PWM0;                 // the unit HwPWM0 uses otherwise; never both at once
+  p->ENABLE = 0;
+  p->PSEL.OUT[0] = g_ADigitalPinMap[PIN_MOTOR];
+  for (int c = 1; c < 4; c++) p->PSEL.OUT[c] = 0xFFFFFFFF;
+  p->MODE = PWM_MODE_UPDOWN_Up;
+  p->PRESCALER = PWM_PRESCALER_PRESCALER_DIV_1;
+  p->COUNTERTOP = TOP;
+  p->DECODER = PWM_DECODER_LOAD_Common << PWM_DECODER_LOAD_Pos | PWM_DECODER_MODE_RefreshCount << PWM_DECODER_MODE_Pos;
+  for (int s = 0; s < 2; s++) { p->SEQ[s].PTR = (uint32_t)chopList; p->SEQ[s].CNT = n; p->SEQ[s].REFRESH = 4; p->SEQ[s].ENDDELAY = 0; }
+  p->LOOP = 1;                                // list, list, and by the shortcut again from the start
+  p->SHORTS = PWM_SHORTS_LOOPSDONE_SEQSTART0_Msk;
+  p->ENABLE = 1;
+  p->TASKS_SEQSTART[0] = 1;
+  motorChop = true;
+}
+static void motorChopOff() {
+  NRF_PWM0->SHORTS = 0;
+  NRF_PWM0->EVENTS_STOPPED = 0;
+  NRF_PWM0->TASKS_STOP = 1;                   // at the end of the present 0.1 ms
+  for (int t = 0; t < 50 && !NRF_PWM0->EVENTS_STOPPED; t++) delayMicroseconds(10);
+  NRF_PWM0->ENABLE = 0;
+  NRF_PWM0->LOOP = 0;
+  NRF_PWM0->PSEL.OUT[0] = 0xFFFFFFFF;         // the pin is an ordinary low output again
+  motorChop = false;
+}
 static void motorOff(uint32_t ranMs) {
+  if (motorChop) motorChopOff();
   if (motorPwm) { HwPWM0.writePin(PIN_MOTOR, 0); HwPWM0.stop(); HwPWM0.removePin(PIN_MOTOR); motorPwm = false; }
   motorPinLow();
   motorOn = false;
@@ -204,14 +237,49 @@ bool motorStart(uint8_t dutyPercent) {
   if (allow == 65535) allow = 0xFFFFFFFFu;
   if (policy.maxRunMs) allow = min<uint32_t>(allow, policy.maxRunMs);
   if (allow < 10) return false;
+  if (motorTargetMv && msSinceMotor() > 1000) measureCell();
+  uint32_t level = motorTargetMv ? min<uint32_t>(1000UL * motorTargetMv / max<uint16_t>(cellMv, 1), 1000) : 1000;
   motorAllowMs = allow;
   motorStartMs = millis();
   motorOn = true;
-  if (dutyPercent >= 100) { digitalWrite(PIN_MOTOR, HIGH); pinMode(PIN_MOTOR, OUTPUT); }
+  if (level < 1000 && motorPwmHz <= 200) motorChopOn(min<uint8_t>(dutyPercent, 100), level);
+  else if (level < 1000) motorPwmOn(dutyPercent, level);
+  else if (dutyPercent >= 100) { digitalWrite(PIN_MOTOR, HIGH); pinMode(PIN_MOTOR, OUTPUT); }
   else motorPwmOn(dutyPercent);
   return true;
 }
 void motorStop() { motorOff(motorOn ? max<uint32_t>(millis() - motorStartMs, 1) : 0); }
+
+bool motorProbe(uint8_t dutyPercent, MotorProbe &r) {
+  if (motorOn || motorPwmHz > 10) return false;
+  NRF_GPIO_Type *port = PIN_MOTOR < 32 ? NRF_P0 : NRF_P1;
+  uint32_t pin = PIN_MOTOR & 31, mask = 1UL << pin, us = 1000000UL / motorPwmHz;
+  CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+  DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;        // 64 counts per us; at 4 Hz or more it does not wrap in here
+  if (!motorStart(dutyPercent)) return false;
+  port->PIN_CNF[pin] &= ~GPIO_PIN_CNF_INPUT_Msk;       // lets the output be read back
+  uint32_t t0 = DWT->CYCCNT, now, first = 0, last = 0, second = 0, high = 0, before = 0;
+  bool wasUp = false;
+  while ((now = DWT->CYCCNT - t0) < 64 * (us + us / 2)) {      // one and a half periods: two bursts begin
+    bool up = port->IN & mask;
+    if (up && last && !second && now - last > 64 * 1000) second = now;     // low for over 1 ms: the next burst
+    if (second) continue;
+    if (up && !first) first = now | 1;
+    if (!first) continue;
+    if (wasUp) high += now - before;          // by time, not by number of looks: a look takes longer when the pin is high
+    if (up) last = now;
+    wasUp = up;
+    before = now;
+  }
+  motorStop();
+  feedWatchdog();
+  if (!first || !second) return false;
+  r.periodUs = (second - first) / 64;
+  r.onUs = (last - first) / 64;
+  r.levelPermille = 1000ULL * high / max<uint32_t>(last - first, 1);
+  r.cellMv = cellMv;
+  return true;
+}
 
 // ---------------------------------------------------------------- buttons and sleep
 bool buttonDown(uint8_t i) { return !digitalRead(BUTTON[i & 3]); }

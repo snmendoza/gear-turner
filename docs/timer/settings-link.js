@@ -5,7 +5,9 @@
 //
 //   settingsPage({ app, name, button, blinks, intro,        number of the app; what to call the board; what opens it
 //                  unpack(DataView) -> s, pack(s) -> Uint8Array(18), fill(s), read() -> s or null,
-//                  hints(s), does(state) -> text, texts: { saved, tested, stop(state) } })
+//                  hints(s, state), does(state) -> text, texts: { saved, tested, stop(state) } })
+// Optional: status(state) -> the whole status line; none, lost: texts for an empty list and a lost connection;
+// changesWhileRunning: settings can be saved during a run.
 // The page must contain the elements used below by id: board start connect form test save done original say sayStart
 // unsupported advice, and stop where the app can be stopped.
 const uuid = n => `9b6e000${n}-8a37-4e1d-a86f-d2930bc4517e`;
@@ -28,7 +30,7 @@ function settingsPage(app) {
 
   function readState(b) {
     now = { app: b.getUint8(1), does: b.getUint8(2), result: b.getUint8(3), number: b.getUint8(4), mv: b.getUint16(5, true),
-            usb: !!(b.getUint8(7) & 1), charging: !!(b.getUint8(7) & 2), left: b.getUint16(8, true), version: b.getUint8(10) + "." + b.getUint8(11) };
+            usb: !!(b.getUint8(7) & 1), charging: !!(b.getUint8(7) & 2), flags: b.getUint8(7), left: b.getUint16(8, true), version: b.getUint8(10) + "." + b.getUint8(11) };
     if (waiting && now.number === waiting.number) { const w = waiting; waiting = null; w.done(now.result); }
     show();
   }
@@ -42,8 +44,8 @@ function settingsPage(app) {
     $("start").hidden = on || !bluetooth; $("form").hidden = !on; $("sayStart").hidden = on;
     if (!on) { $("board").textContent = app.intro; return; }
     const s = app.read(), changed = !s || bytes(s) !== saved, ready = now && (now.does === 0 || app.changesWhileRunning && now.does === 1);
-    if (now) $("board").textContent = `Connected, ${app.does(now)}. Battery ${(now.mv / 1000).toFixed(2)} V${now.charging ? ", charging" : ""}. Program ${now.version}.`;
-    app.hints(s);
+    if (now) $("board").textContent = app.status ? app.status(now) : `Connected, ${app.does(now)}. Battery ${(now.mv / 1000).toFixed(2)} V${now.charging ? ", charging" : ""}. Program ${now.version}.`;
+    app.hints(s, now);
     $("test").disabled = !s || !ready || working;
     $("save").disabled = !s || !changed || !ready || working;
     $("save").textContent = changed ? `Save to ${app.name}` : "Saved";
@@ -111,7 +113,7 @@ function settingsPage(app) {
     } catch (e) {
       if (device && device.gatt && device.gatt.connected) device.gatt.disconnect();
       state = null;
-      say(e.name === "NotFoundError" ? `No ${app.name} chosen. If the list was empty, ${app.button} again.` : e.message, e.name !== "NotFoundError");
+      say(e.name === "NotFoundError" ? app.none || `No ${app.name} chosen. If the list was empty, ${app.button} again.` : e.message, e.name !== "NotFoundError");
     }
     $("connect").disabled = false; show();
   }
@@ -119,7 +121,7 @@ function settingsPage(app) {
   function lost() {
     if (!state) return;
     state = null; now = null; chain = Promise.resolve();
-    say(leaving ? "Disconnected." : `Connection lost. If the light no longer ${app.blinks}, ${app.button} again, then connect.`, !leaving);
+    say(leaving ? "Disconnected." : app.lost || `Connection lost. If the light no longer ${app.blinks}, ${app.button} again, then connect.`, !leaving);
     show();
   }
 

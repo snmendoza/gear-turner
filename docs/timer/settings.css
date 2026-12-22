@@ -1,4 +1,4 @@
-/* Shared look of the settings pages (gear_turner, timer). */
+/* Shared look of the settings pages (gear_turner, timer, coffee_brewer). */
 :root { color-scheme: light dark;
   --bg: #f3f5f4; --card: #fff; --ink: #1b2422; --soft: #5b6865; --line: #d5dcda; --go: #0b6b64; --go-ink: #fff; --bad: #a92f1c; --field: #f8faf9; }
 @media (prefers-color-scheme: dark) { :root {

@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coffee brewer</title>
+<!-- The page behind the QR code: how to brew first, everything else below it.
+     The other half of the settings is coffee_brewer.ino: struct Settings, valid() and the F_ flags must match.
+     The two files next to it come from firmware/web; publish/sim/page.py serves all three. -->
+<link rel="stylesheet" href="settings.css">
+<style>
+  :root { --brew: #2563c9; --ready: #1c8a4b; --charge: #c5301c; }
+  @media (prefers-color-scheme: dark) { :root { --brew: #6ea3ff; --ready: #4fd08a; --charge: #ff7a66; } }
+  h1 { font-size: 1.9rem; margin-bottom: 1rem; }
+  .steps { list-style: none; margin: 0; padding: 0; }
+  .steps li { display: grid; grid-template-columns: 3.4rem 1fr; gap: 1rem; align-items: center; padding: .85rem 0; border-top: 1px solid var(--line); }
+  .steps li:first-child { border-top: 0; padding-top: 0; }
+  .steps li:last-child { padding-bottom: 0; }
+  .steps b { display: block; font-size: 1.3rem; line-height: 1.25; }
+  .steps span { color: var(--soft); }
+  .key, .cup { width: 3.4rem; height: 3.4rem; display: grid; place-items: center; }
+  .key { border: 3px solid var(--ink); border-radius: 50%; font-size: 1.6rem; font-weight: 700; }
+  .cup svg { width: 3rem; height: 3rem; fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  .lights { margin: 0; display: grid; gap: .8rem; }
+  .lights > div { display: grid; grid-template-columns: 3.4rem 1fr; gap: 1rem; align-items: center; }
+  .lights i { justify-self: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--c); }
+  .lights dt { font-weight: 700; font-size: 1.1rem; }
+  .lights dd { margin: 0; color: var(--soft); }
+  #bar { position: static; background: none; }
+  #original { margin-left: -.5rem; text-align: left; }
+  .time { display: grid; grid-template-columns: 1fr 48px 4.6rem 48px; align-items: center; gap: .4rem; padding: .5rem 0; }
+  .time small { display: block; color: var(--soft); font-size: .85rem; }
+  .time output { text-align: center; white-space: nowrap; font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .time button { width: 48px; min-height: 48px; padding: 0; font-size: 1.5rem; line-height: 1; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Coffee brewer</h1>
+
+  <section aria-label="How to brew">
+    <ol class="steps">
+      <li><div class="cup"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 12h16v8a7 7 0 0 1-7 7h-2a7 7 0 0 1-7-7zM22 14h2a4 4 0 0 1 0 8h-2M11 4v4M17 4v4"/></svg></div>
+        <div><b>Cup under. Coffee and water in.</b><span>The cup must hold all the water.</span></div></li>
+      <li><div class="key">2</div>
+        <div><b>Hold button 2 until the marks line up.</b><span>Already lined up? Skip this.</span></div></li>
+      <li><div class="key">1</div>
+        <div><b>Press button 1. Walk away.</b><span>Come back when the light is green.</span></div></li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>The light</h2>
+    <dl class="lights">
+      <div style="--c:var(--brew)"><i></i><div><dt>Blue: brewing</dt><dd>Leave it alone.</dd></div></div>
+      <div style="--c:var(--ready)"><i></i><div><dt>Green: coffee is ready</dt><dd>It blinks for 2 hours.</dd></div></div>
+      <div style="--c:var(--charge)"><i></i><div><dt>Red: charge it</dt><dd>Red, then blue: it still brews. Only red: it does not.</dd></div></div>
+    </dl>
+  </section>
+
+  <section>
+    <h2>Started by mistake?</h2>
+    <p>Hold <b>button 1</b> for 3 seconds, until the light goes out.</p>
+  </section>
+
+  <section id="change">
+    <h2>Adjust it</h2>
+    <p id="board" class="soft"></p>
+    <div id="unsupported" hidden><p id="advice"></p></div>
+    <div id="start">
+      <p class="soft">Works while the light is blue or green.</p>
+      <button id="connect" class="main">Change the settings</button>
+    </div>
+    <p id="sayStart" class="soft" role="status" style="margin-top:.75rem"></p>
+
+    <form id="form" hidden novalidate>
+      <div class="time"><span>Steep <small>Longer is stronger</small></span>
+        <button type="button" data-for="steep" data-by="-1" aria-label="Steep shorter">&minus;</button><output id="steep"></output>
+        <button type="button" data-for="steep" data-by="1" aria-label="Steep longer">+</button></div>
+      <div class="time"><span>Drain <small>Then the valve closes</small></span>
+        <button type="button" data-for="drain" data-by="-1" aria-label="Drain shorter">&minus;</button><output id="drain"></output>
+        <button type="button" data-for="drain" data-by="1" aria-label="Drain longer">+</button></div>
+      <div class="time"><span>Motor turn <small>How far the lever moves</small></span>
+        <button type="button" data-for="turn" data-by="-1" aria-label="Turn shorter">&minus;</button><output id="turn"></output>
+        <button type="button" data-for="turn" data-by="1" aria-label="Turn longer">+</button></div>
+      <p id="total" class="soft"></p>
+
+      <div id="setup" hidden>
+        <h2 style="margin-top:1.25rem">Set-up: how the motor is driven</h2>
+        <label class="row"><span>Speed <small>Higher is faster</small></span><input id="pwm" type="number" inputmode="numeric" min="1" max="100" step="1"><span>%</span></label>
+        <label class="row"><span>Nudges <small>4 is the strongest</small></span><input id="hz" type="number" inputmode="numeric" min="4" max="10000" step="1"><span>/ s</span></label>
+        <label class="row"><span>Motor voltage <small>The same whatever the battery has</small></span><input id="volt" type="number" inputmode="decimal" min="1.5" max="4.2" step="0.1"><span>V</span></label>
+        <p class="soft">From the marks, one test turn must open the valve and a second one must bring the marks back together.</p>
+        <button type="button" id="test">Test one turn</button>
+      </div>
+
+      <div id="bar">
+        <p id="say" role="status"></p>
+        <div class="buttons">
+          <button type="submit" id="save" class="main">Save</button>
+          <button type="button" id="done">Close</button>
+          <button type="button" id="stop" class="stop" hidden>Stop</button>
+        </div>
+      </div>
+      <button type="button" id="original" class="quiet">Back to the original settings</button>
+    </form>
+  </section>
+</main>
+
+<script src="settings-link.js"></script>
+<script>
+"use strict";
+const LIMITS = { steep: [10, 3600], drain: [5, 600], turn: [250, 10000] }, SETUP = 8, DRAINING = 16, READY = 32;
+const clock = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+const times = { steep: 240, drain: 60, turn: 2250 };      // turn in ms
+const draw = () => { for (const k in times) $(k).textContent = k === "turn" ? (times[k] / 1000).toFixed(2) + "\u00a0s" : clock(times[k]); };
+
+const page = settingsPage({
+  app: 3, name: "brewer", changesWhileRunning: true, intro: "",
+  button: "start a brew", blinks: "blinks",
+  none: "No brewer chosen. Is its light blinking blue or green? If not, press button 1 to start a brew first.",
+  lost: "Connection lost. While the light is blue or green you can connect again.",
+  texts: { saved: "Saved. Your next brew uses this.", tested: "Turning.", stop: s => s.does === 1 ? "Stop this brew" : "Stop" },
+  status(s) {
+    const what = s.does === 2 || s.does === 1 && !s.left ? "The valve is moving" : s.does === 1 ? `${s.flags & DRAINING ? "Draining" : "Steeping"}, ${clock(s.left)} left`
+      : s.flags & READY ? "Coffee is ready" : "Connected";
+    return `${what}. ${s.charging ? "Battery is charging." : s.usb || s.mv >= 3600 ? "Battery is fine." : "Battery is low: charge it."}` + (s.flags & SETUP ? ` ${(s.mv / 1000).toFixed(2)} V, program ${s.version}.` : "");
+  },
+  pack(s) {
+    const b = new DataView(new ArrayBuffer(18));
+    b.setUint16(0, s.steep, true); b.setUint16(2, s.drain, true); b.setUint16(4, s.turn, true); b.setUint8(6, s.pwm); b.setUint16(7, s.hz, true); b.setUint8(9, s.dv);
+    return new Uint8Array(b.buffer);
+  },
+  unpack: b => ({ steep: b.getUint16(0, true), drain: b.getUint16(2, true), turn: b.getUint16(4, true), pwm: b.getUint8(6), hz: b.getUint16(7, true), dv: b.getUint8(9) }),
+  fill(s) { times.steep = s.steep; times.drain = s.drain; times.turn = s.turn; draw(); $("volt").value = (s.dv / 10).toFixed(1); $("pwm").value = s.pwm; $("hz").value = s.hz; },
+  read() {
+    const dv = $("volt").value.trim() === "" ? NaN : Math.round(+$("volt").value * 10), pwm = whole($("pwm")), hz = whole($("hz"));
+    let ok = mark([$("volt")], dv >= 15 && dv <= 42);
+    ok = mark([$("pwm")], pwm >= 1 && pwm <= 100) && ok;
+    ok = mark([$("hz")], hz >= 4 && hz <= 10000) && ok;
+    return ok ? { ...times, pwm, hz, dv } : null;
+  },
+  hints(s, now) {
+    $("setup").hidden = !(now && now.flags & SETUP);
+    $("original").textContent = $("setup").hidden ? "Back to the original settings" : "Back to the original settings, motor drive included";
+    if (s) $("total").textContent = `Ready ${clock(Math.round(s.steep + s.drain + 2 * s.turn / 1000))} after you press button 1.`;
+    for (const b of document.querySelectorAll("[data-by]")) { const k = b.dataset.for; b.disabled = b.dataset.by > 0 ? times[k] >= LIMITS[k][1] : times[k] <= LIMITS[k][0]; }
+  },
+});
+// 15 seconds a step, a minute from 10 minutes on; the turn a quarter of a second, which is one nudge. Lands on round values.
+for (const b of document.querySelectorAll("[data-by]")) b.onclick = () => {
+  const k = b.dataset.for, up = b.dataset.by > 0, t = times[k], step = k === "turn" ? 250 : t > 600 || t === 600 && up ? 60 : 15;
+  times[k] = Math.min(Math.max(up ? (Math.floor(t / step) + 1) * step : (Math.ceil(t / step) - 1) * step, LIMITS[k][0]), LIMITS[k][1]);
+  draw(); page.show();
+};
+</script>
+</body>
+</html>

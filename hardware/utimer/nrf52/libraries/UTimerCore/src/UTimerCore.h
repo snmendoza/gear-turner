@@ -14,7 +14,7 @@
 #pragma once
 #include <Arduino.h>
 
-#define UT_CORE_VERSION "1.2"
+#define UT_CORE_VERSION "1.3"
 
 namespace ut {
 
@@ -78,6 +78,11 @@ void motorPolicy(const MotorPolicy &p);  // required: until it is called the mot
 // next start. 10000 (the default) is smooth, but weakens the motor in proportion: at a low percentage it may not turn
 // at all. A few Hz to a few tens give full-voltage bursts instead: full torque in each, slow and jerky on average.
 extern uint16_t motorPwmHz;
+// The voltage the motor gets while it is on, for motorStart: 0 (the default) = the cell's, whatever that is. Otherwise the
+// on part is itself switched at 10 kHz with a duty of motorTargetMv / cellMv (3000: 71 % at 4.2 V, 86 % at 3.5 V), so the
+// motor pushes the same on a full and on a tired cell. Independent of dutyPercent and motorPwmHz. The cell is measured
+// at the start of the run, unless the motor ran in the last second.
+extern uint16_t motorTargetMv;
 uint16_t motorBudget();                  // motor time available now under maxOnMs / windowMs (65535 = no limit)
 // Blocking pulse at an average of targetMv (PWM duty = targetMv / cell voltage). Shortened or skipped if the budget
 // is short. Returns the time it ran. A pulse of 80 ms or more also updates loadedMv.
@@ -86,6 +91,10 @@ uint16_t motorPulse(uint16_t ms, uint16_t targetMv);
 // Ends with motorStop(), with the policy's cut-off in service(), with sleep, or with a watchdog restart.
 bool motorStart(uint8_t dutyPercent);
 void motorStop();
+// Bench check without an oscilloscope: runs the motor like motorStart(dutyPercent) for two periods of motorPwmHz (10 Hz or
+// less) and watches the motor pin. Blocks. on: length of a burst; level: share of the time the pin is high within it.
+struct MotorProbe { uint32_t periodUs, onUs; uint16_t levelPermille, cellMv; };
+bool motorProbe(uint8_t dutyPercent, MotorProbe &result);
 bool motorIsOn();
 uint32_t msSinceMotor();                 // since the motor last stopped; 0xFFFFFFFF = never ran
 

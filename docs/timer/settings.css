@@ -1,0 +1,41 @@
+/* Shared look of the settings pages (gear_turner, timer). */
+:root { color-scheme: light dark;
+  --bg: #f3f5f4; --card: #fff; --ink: #1b2422; --soft: #5b6865; --line: #d5dcda; --go: #0b6b64; --go-ink: #fff; --bad: #a92f1c; --field: #f8faf9; }
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #121817; --card: #1b2321; --ink: #e8eeec; --soft: #9daca8; --line: #34403d; --go: #58c6bb; --go-ink: #06211e; --bad: #ff9b86; --field: #141b1a; } }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.45 system-ui, sans-serif; }
+main { max-width: 34rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+h1 { font-size: 1.6rem; line-height: 1.2; margin: 0 0 .25rem; }
+h2 { font-size: 1.05rem; margin: 0 0 .75rem; }
+p { margin: 0 0 .75rem; }
+.soft { color: var(--soft); font-size: .94rem; }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1rem; margin-top: 1rem; }
+section > :last-child { margin-bottom: 0; }
+ol { margin: 0 0 1rem; padding-left: 1.4rem; }
+ol li { padding: .3rem 0; }
+#turns { list-style: none; padding: 0; margin: 0; }
+#turns li { display: flex; align-items: center; gap: .4rem; white-space: nowrap; padding: .5rem 0; border-top: 1px solid var(--line); }
+#turns li:first-child { border-top: 0; padding-top: 0; }
+#turns .drop { margin-left: auto; min-width: 44px; padding: 0; font-size: 1.4rem; line-height: 1; }
+input { font: inherit; color: inherit; background: var(--field); border: 1px solid var(--line); border-radius: 8px;
+  width: 5rem; min-height: 44px; padding: .3rem .5rem; text-align: right; font-variant-numeric: tabular-nums; }
+#turns input { width: 3.6rem; flex: 0 1 auto; min-width: 2.8rem; }
+#add { margin: 0 0 .25rem -.5rem; }
+input.wrong { border-color: var(--bad); outline: 1px solid var(--bad); }
+.row { display: grid; grid-template-columns: 1fr auto 2.6rem; align-items: center; gap: .5rem; padding: .35rem 0; }
+.row small { display: block; color: var(--soft); font-size: .85rem; }
+button { font: inherit; font-weight: 600; min-height: 44px; padding: .5rem 1rem; border-radius: 8px; border: 1px solid var(--line);
+  background: transparent; color: var(--ink); cursor: pointer; }
+button.main { background: var(--go); border-color: var(--go); color: var(--go-ink); }
+button.quiet { border-color: transparent; color: var(--go); padding-inline: .5rem; }
+button.stop { border-color: var(--bad); color: var(--bad); }
+button:disabled { opacity: .45; cursor: default; }
+:focus-visible { outline: 2px solid var(--go); outline-offset: 2px; }
+.buttons { display: flex; flex-wrap: wrap; gap: .6rem; }
+#bar { position: sticky; bottom: 0; background: var(--bg); padding: .75rem 0; margin-top: .5rem; }
+#say { margin: 0 0 .5rem; }
+#say:empty { margin: 0; }
+#say.bad { color: var(--bad); }
+a { color: var(--go); }

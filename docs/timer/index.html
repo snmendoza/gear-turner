@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wrist timer settings</title>
+<!-- The other half is the settings part of timer.ino (Bluetooth build): struct PageSettings and the limits in valid() must match.
+     The two files next to it come from firmware/web; publish/sim/page.py serves all three. -->
+<link rel="stylesheet" href="settings.css">
+</head>
+<body>
+<main>
+  <h1>Wrist timer</h1>
+  <p id="board" class="soft"></p>
+
+  <section id="unsupported" hidden>
+    <h2>This browser cannot use Bluetooth</h2>
+    <p id="advice"></p>
+  </section>
+
+  <section id="start">
+    <h2>Connect</h2>
+    <ol>
+      <li>Hold button <b>60</b> for 2 seconds, until the light flashes purple.</li>
+      <li>Press Connect and choose <b>uTimer-settings</b>.</li>
+    </ol>
+    <button id="connect" class="main">Connect</button>
+  </section>
+
+  <form id="form" hidden novalidate>
+    <section>
+      <h2>Minutes per press</h2>
+      <label class="row"><span>Button 1</span><input id="m0" type="number" inputmode="numeric" min="1" max="600" step="1"><span>min</span></label>
+      <label class="row"><span>Button 5</span><input id="m1" type="number" inputmode="numeric" min="1" max="600" step="1"><span>min</span></label>
+      <label class="row"><span>Button 30</span><input id="m2" type="number" inputmode="numeric" min="1" max="600" step="1"><span>min</span></label>
+      <label class="row"><span>Start delay <small>After the last press</small></span><input id="delay" type="number" inputmode="decimal" min="0.5" max="10" step="0.1"><span>s</span></label>
+      <p id="minutes" class="soft"></p>
+    </section>
+    <section>
+      <h2>Buzzes</h2>
+      <label class="row"><span>Press <small>0 is no buzz</small></span><input id="tick" type="number" inputmode="numeric" min="0" max="250" step="1"><span>ms</span></label>
+      <label class="row"><span>Start of a timer</span><input id="beat" type="number" inputmode="numeric" min="10" max="250" step="1"><span>ms</span></label>
+      <label class="row"><span>End of a timer</span><input id="end" type="number" inputmode="numeric" min="20" max="500" step="1"><span>ms</span></label>
+      <label class="row"><span>Rest between buzzes</span><input id="rest" type="number" inputmode="numeric" min="20" max="250" step="1"><span>ms</span></label>
+      <label class="row"><span>Motor voltage <small>Lower is weaker</small></span><input id="volt" type="number" inputmode="decimal" min="1.5" max="3" step="0.1"><span>V</span></label>
+      <p id="buzzes" class="soft"></p>
+      <div class="buttons"><button type="button" id="test">Try on the wrist</button></div>
+      <p class="soft" style="margin-top:.75rem">Plays a press, then the start and the end of a timer set with button 5. Nothing is saved.</p>
+    </section>
+    <section>
+      <h2>Light and layers</h2>
+      <label class="row"><span>Green light <small>Brightness</small></span><input id="level" type="number" inputmode="numeric" min="1" max="90" step="1"><span>of 90</span></label>
+      <label class="row"><span>Green light stays <small>After a press</small></span><input id="light" type="number" inputmode="numeric" min="0" max="30" step="1"><span>s</span></label>
+      <label class="row"><span>Turquoise layer lasts</span><input id="alt" type="number" inputmode="numeric" min="3" max="60" step="1"><span>s</span></label>
+      <p id="lights" class="soft"></p>
+    </section>
+    <div id="bar">
+      <p id="say" role="status"></p>
+      <div class="buttons">
+        <button type="submit" id="save" class="main">Save to timer</button>
+        <button type="button" id="done">Disconnect</button>
+      </div>
+    </div>
+    <button type="button" id="original" class="quiet">Go back to the original settings</button>
+  </form>
+  <p id="sayStart" class="soft" role="status" style="margin-top:1rem"></p>
+</main>
+
+<script src="settings-link.js"></script>
+<script>
+"use strict";
+// id, place in struct PageSettings, bytes, lowest, highest, how many of the board's units make one on the page
+const FIELDS = [["m0", 0, 2, 1, 600, 1], ["m1", 2, 2, 1, 600, 1], ["m2", 4, 2, 1, 600, 1], ["delay", 6, 2, 500, 10000, 1000], ["end", 8, 2, 20, 500, 1],
+  ["tick", 10, 1, 0, 250, 1], ["beat", 11, 1, 10, 250, 1], ["rest", 12, 1, 20, 250, 1], ["volt", 13, 1, 15, 30, 10],
+  ["level", 14, 1, 1, 90, 1], ["light", 15, 1, 0, 30, 1], ["alt", 16, 1, 3, 60, 1]];
+
+settingsPage({
+  app: 2, name: "timer", button: "hold 60 for 2 seconds", blinks: "flashes purple", intro: "Change the buttons, buzzes and light over Bluetooth.",
+  changesWhileRunning: true,               // a timer that runs keeps the time it was started with
+  texts: { saved: "Saved. It also applies after the timer has slept.", tested: "Playing on the timer." },
+  does: s => s.does === 1 ? s.left ? `next timer ends in ${time(s.left)}` : "a timer is being set" : "no timer running",
+  pack(s) {
+    const b = new DataView(new ArrayBuffer(18));
+    for (const [id, at, size] of FIELDS) size === 2 ? b.setUint16(at, s[id], true) : b.setUint8(at, s[id]);
+    return new Uint8Array(b.buffer);
+  },
+  unpack: b => Object.fromEntries(FIELDS.map(([id, at, size]) => [id, size === 2 ? b.getUint16(at, true) : b.getUint8(at)])),
+  fill(s) { for (const [id, , , , , per] of FIELDS) $(id).value = s[id] / per; },
+  read() {
+    const s = {}; let ok = true;
+    for (const [id, , , low, high, per] of FIELDS) {
+      const raw = $(id).value.trim() === "" ? NaN : +$(id).value * per, v = Math.round(raw);
+      s[id] = v;
+      ok = mark([$(id)], Math.abs(raw - v) < 1e-6 && v >= low && v <= high && !(id === "tick" && v > 0 && v < 10)) && ok;
+    }
+    return ok ? s : null;
+  },
+  hints(s) {
+    $("minutes").textContent = s ? `1 + 5 + 5 sets ${s.m0 + 2 * s.m1} minutes and starts ${s.delay / 1000} s after the last press.` : "Minutes 1 to 600, start delay 0.5 to 10 s.";
+    $("buzzes").textContent = s ? "Button 1 plays one buzz, 5 plays two, 30 plays three." : "Press 0 or 10 to 250 ms, start 10 to 250, end 20 to 500, rest 20 to 250. Voltage 1.5 to 3.0 in steps of 0.1.";
+    $("lights").textContent = s ? "" : "Brightness 1 to 90, green light 0 to 30 s, turquoise layer 3 to 60 s.";
+  },
+});
+</script>
+</body>
+</html>

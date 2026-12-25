@@ -20,7 +20,7 @@ const mark = (inputs, good) => { inputs.forEach(i => { i.classList.toggle("wrong
 const pause = ms => new Promise(r => setTimeout(r, ms));
 
 function settingsPage(app) {
-  const RESULTS = ["", `The ${app.name} refused these numbers.`, `The ${app.name} is busy. Try again in a moment.`,
+  const RESULTS = ["", `The ${app.name} refused these settings. Reload this page and try again.`, `The ${app.name} is busy. Try again in a moment.`,
     `The battery is empty. Charge the ${app.name} first.`, "Saving failed. Try again.", `The ${app.name} does not know this command.`];
   let device, values, command, state;      // the board and its three characteristics
   let saved = null;                        // the settings on the board, as bytes in text form

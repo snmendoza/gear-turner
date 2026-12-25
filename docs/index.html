@@ -113,6 +113,8 @@
 const LIMITS = { steep: [10, 3600], drain: [5, 600], turn: [250, 10000] }, SETUP = 8, DRAINING = 16, READY = 32;
 const clock = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
 const times = { steep: 240, drain: 60, turn: 2250 };      // turn in ms
+let onBoard = new Uint8Array(18);      // the settings as last read. What this page does not know goes back unchanged, so that
+                                       // a page left open or cached still fits a newer program
 const draw = () => { for (const k in times) $(k).textContent = k === "turn" ? (times[k] / 1000).toFixed(2) + "\u00a0s" : clock(times[k]); };
 
 const page = settingsPage({
@@ -127,11 +129,11 @@ const page = settingsPage({
     return `${what}. ${s.charging ? "Battery is charging." : s.usb || s.mv >= 3600 ? "Battery is fine." : "Battery is low: charge it."}` + (s.flags & SETUP ? ` ${(s.mv / 1000).toFixed(2)} V, program ${s.version}.` : "");
   },
   pack(s) {
-    const b = new DataView(new ArrayBuffer(18));
+    const b = new DataView(onBoard.slice().buffer);
     b.setUint16(0, s.steep, true); b.setUint16(2, s.drain, true); b.setUint16(4, s.turn, true); b.setUint8(6, s.pwm); b.setUint16(7, s.hz, true); b.setUint8(9, s.dv);
     return new Uint8Array(b.buffer);
   },
-  unpack: b => ({ steep: b.getUint16(0, true), drain: b.getUint16(2, true), turn: b.getUint16(4, true), pwm: b.getUint8(6), hz: b.getUint16(7, true), dv: b.getUint8(9) }),
+  unpack: b => (onBoard = new Uint8Array(b.buffer.slice(b.byteOffset, b.byteOffset + 18)), { steep: b.getUint16(0, true), drain: b.getUint16(2, true), turn: b.getUint16(4, true), pwm: b.getUint8(6), hz: b.getUint16(7, true), dv: b.getUint8(9) }),
   fill(s) { times.steep = s.steep; times.drain = s.drain; times.turn = s.turn; draw(); $("volt").value = (s.dv / 10).toFixed(1); $("pwm").value = s.pwm; $("hz").value = s.hz; },
   read() {
     const dv = $("volt").value.trim() === "" ? NaN : Math.round(+$("volt").value * 10), pwm = whole($("pwm")), hz = whole($("hz"));
